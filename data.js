@@ -860,7 +860,7 @@ window.QUIZ_DATA = [
       { key: "a", text: "Website sẽ bao gồm 3 tệp tin có phần mở rộng là .html", answer: true },
       { key: "b", text: "Thanh điều hướng có 3 mục có tên Giới thiệu, Tài liệu và Liên hệ.", answer: true },
       { key: "c", text: "Thanh điều hướng luôn cố định ở góc trên bên phải của phần đầu trang.", answer: false },
-      { key: "d", text: "Khi thay đổi tên trang Liên hệ thành Thông tin, mục Liên hệ trên thanh điều hướng cũng đổi tên thành Thông tin.", answer: true }
+      { key: "d", text: "Khi thay đổi tên trang Liên hệ thành Thông tin, mục Liên hệ trên thanh điều hướng cũng đổi tên thành Thông tin.", answer: false }
     ],
     explanation: "a) Đúng, 3 trang ứng với 3 tệp .html. b) Đúng. c) Sai, vị trí thanh điều hướng có thể tùy chỉnh (trái, giữa, phải...). d) Đúng, tên mục trên menu đồng bộ theo tên trang."
   },
