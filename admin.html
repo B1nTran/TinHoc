@@ -3,98 +3,393 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quản lý Bảng Xếp Hạng - Tin học 12</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <title>Admin Dashboard Pro - Tin Học 12</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Canvas Confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
   <style>
     body { font-family: 'Inter', system-ui, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen p-4 sm:p-8">
-  <div class="max-w-4xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+<body class="bg-slate-900 text-slate-100 min-h-screen selection:bg-indigo-500 selection:text-white pb-12">
+
+  <!-- IP & SECURITY GATE OVERLAY -->
+  <div id="security-gate" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl text-center space-y-5">
+      <div class="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center text-3xl mx-auto shadow-inner">
+        🛡️
+      </div>
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold text-slate-900">🛠️ Trang Quản Trị Dữ Liệu Bảng Điểm</h1>
-        <p class="text-sm text-slate-500 mt-1">Xem chi tiết, xóa từng bạn hoặc xóa sạch dữ liệu để cả lớp thi lại.</p>
+        <h2 class="text-xl font-bold text-white tracking-tight">Khu Vực Quản Trị Viên</h2>
+        <p class="text-xs text-slate-400 mt-1">Đang kiểm tra địa chỉ IP bảo mật của Admin...</p>
       </div>
-      <div class="flex items-center gap-2">
-        <a href="./" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
-          ← Về Web Thi
+
+      <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-left space-y-1">
+        <div class="flex items-center justify-between text-slate-400">
+          <span>IP Cho Phép:</span>
+          <span class="mono font-bold text-emerald-400">14.191.227.99</span>
+        </div>
+        <div class="flex items-center justify-between text-slate-400">
+          <span>IP Của Bạn:</span>
+          <span id="detected-ip" class="mono font-bold text-amber-400">Đang quét...</span>
+        </div>
+      </div>
+
+      <div id="ip-verdict" class="text-xs font-semibold text-slate-400">
+        Vui lòng đợi 1 giây...
+      </div>
+
+      <!-- Fallback PIN login if IP changes on mobile/4G -->
+      <div id="pin-login-box" class="pt-2 border-t border-slate-800/80 hidden space-y-3">
+        <p class="text-[11px] text-slate-400">Nếu bạn đổi mạng (4G/Wi-Fi khác), nhập mã PIN bí mật của bạn để vào:</p>
+        <div class="flex gap-2">
+          <input
+            type="password"
+            id="admin-pin-input"
+            maxlength="6"
+            placeholder="Mã PIN 6 số (mặc định 202627)"
+            class="flex-1 h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-center tracking-widest text-white focus:outline-none focus:border-indigo-500"
+          />
+          <button
+            onclick="verifyPin()"
+            class="px-4 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md shadow-indigo-600/30 transition"
+          >
+            Mở Khóa
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center font-black text-lg shadow-lg shadow-indigo-500/20">
+          ⚡
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Tin Học 12 • Admin Pro</h1>
+            <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">IP Locked</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Chỉ IP 14.191.227.99 hoặc PIN Admin mới có quyền truy cập</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button onclick="triggerConfetti()" title="Bắn pháo hoa ăn mừng" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-xs font-bold transition flex items-center gap-1.5">
+          <span>🎉</span> <span class="hidden sm:inline">Pháo Hoa</span>
+        </button>
+        <button onclick="loadData(true)" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-1.5 border border-slate-700">
+          <span id="refresh-icon">↻</span> Tải Lại
+        </button>
+        <a href="./" target="_blank" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5">
+          <span>🎮</span> Mở Web Thi
         </a>
-        <button onclick="loadData()" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition">
-          ↻ Tải Lại
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+    <!-- Top Highlight: Podium Top 1-2-3 -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="podium-section">
+      <!-- Generated via JS -->
+    </div>
+
+    <!-- Quick Stats Bar -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-slate-950/60 p-4 rounded-2xl border border-slate-800/80">
+        <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tổng Lượt Nộp</div>
+        <div id="stat-total" class="text-2xl sm:text-3xl font-extrabold text-white mt-1">0</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">học sinh đã làm bài</div>
+      </div>
+      <div class="bg-slate-950/60 p-4 rounded-2xl border border-slate-800/80">
+        <div class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">Điểm Cao Nhất</div>
+        <div id="stat-max-score" class="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1">0.00</div>
+        <div class="text-[11px] text-slate-500 mt-0.5" id="stat-top-student">Chưa có</div>
+      </div>
+      <div class="bg-slate-950/60 p-4 rounded-2xl border border-slate-800/80">
+        <div class="text-[11px] font-bold text-indigo-400 uppercase tracking-wider">Điểm Trung Bình</div>
+        <div id="stat-avg-score" class="text-2xl sm:text-3xl font-extrabold text-indigo-400 mt-1">0.00</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">toàn bộ bài thi</div>
+      </div>
+      <div class="bg-slate-950/60 p-4 rounded-2xl border border-slate-800/80">
+        <div class="text-[11px] font-bold text-amber-400 uppercase tracking-wider">Thời Gian Nhanh Nhất</div>
+        <div id="stat-best-time" class="text-2xl sm:text-3xl font-extrabold text-amber-400 mono mt-1">0s</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">kỷ lục tốc độ</div>
+      </div>
+    </div>
+
+    <!-- Control Actions Toolbar -->
+    <div class="bg-slate-950/60 p-4 rounded-2xl border border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+      <!-- Search & Filter -->
+      <div class="flex items-center gap-2.5 flex-1 min-w-[260px]">
+        <div class="relative w-full max-w-sm">
+          <input
+            type="text"
+            id="search-input"
+            oninput="handleSearch()"
+            placeholder="🔍 Tìm theo tên hoặc lớp..."
+            class="w-full h-10 pl-3.5 pr-4 rounded-xl bg-slate-900 border border-slate-800 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
+          />
+        </div>
+        <select
+          id="class-filter"
+          onchange="handleFilterClass()"
+          class="h-10 px-3 rounded-xl bg-slate-900 border border-slate-800 text-xs sm:text-sm text-slate-300 focus:outline-none focus:border-indigo-500 transition"
+        >
+          <option value="ALL">Tất cả lớp</option>
+        </select>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          onclick="openAddModal()"
+          class="px-3.5 py-2 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-300 text-xs font-bold transition flex items-center gap-1.5"
+        >
+          <span>➕</span> Thêm Điểm Thủ Công
         </button>
-        <button onclick="clearAllData()" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-rose-600 hover:bg-rose-700 text-white shadow transition">
-          🗑️ Xóa Sạch Data
+        <button
+          onclick="exportToCSV()"
+          class="px-3.5 py-2 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition flex items-center gap-1.5"
+        >
+          <span>📊</span> Xuất Excel (CSV)
+        </button>
+        <button
+          onclick="clearAllData()"
+          class="px-3.5 py-2 rounded-xl bg-rose-600/30 hover:bg-rose-600/50 border border-rose-500/40 text-rose-300 text-xs font-bold transition flex items-center gap-1.5"
+        >
+          <span>🗑️</span> Xóa Sạch Data
         </button>
       </div>
     </div>
 
-    <!-- Stats & Raw Link -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-        <div class="text-xs font-semibold text-slate-500 uppercase">Tổng lượt thi</div>
-        <div id="stat-count" class="text-2xl font-bold text-indigo-600 mt-1">0</div>
-      </div>
-      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm sm:col-span-2 flex flex-col justify-center">
-        <div class="text-xs font-semibold text-slate-500 uppercase">Link JSON Gốc (API)</div>
-        <a id="api-link" target="_blank" class="text-xs font-mono text-indigo-600 hover:underline truncate mt-1">Đang tải...</a>
-      </div>
-    </div>
-
-    <!-- Data Table -->
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-        <h2 class="text-base font-bold text-slate-800">Danh Sách Học Sinh Nộp Bài</h2>
-        <span id="status-text" class="text-xs text-slate-500"></span>
+    <!-- Main Leaderboard Table -->
+    <div class="bg-slate-950/70 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm sm:text-base font-bold text-white">Danh Sách Học Sinh Trên Bảng Xếp Hạng</h2>
+          <span id="filtered-count" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300">0 mục</span>
+        </div>
+        <div class="text-xs text-slate-400 flex items-center gap-2">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="status-text">Đang đồng bộ...</span>
+        </div>
       </div>
 
       <div class="overflow-x-auto">
-        <table class="w-full text-sm text-left">
-          <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <table class="w-full text-xs sm:text-sm text-left">
+          <thead class="bg-slate-900/90 uppercase text-[11px] font-bold tracking-wider text-slate-400 border-b border-slate-800">
             <tr>
-              <th class="px-4 py-3">STT</th>
-              <th class="px-4 py-3">Họ và Tên</th>
-              <th class="px-4 py-3">Lớp</th>
-              <th class="px-4 py-3 text-right">Điểm / 10</th>
-              <th class="px-4 py-3 text-right">Số Ý Đúng</th>
-              <th class="px-4 py-3 text-right">Thời Gian</th>
-              <th class="px-4 py-3 text-right">Ngày Giờ Nộp</th>
-              <th class="px-4 py-3 text-center">Hành Động</th>
+              <th class="px-4 py-3.5 w-16">Hạng</th>
+              <th class="px-4 py-3.5">Họ và Tên</th>
+              <th class="px-4 py-3.5">Lớp</th>
+              <th class="px-4 py-3.5 text-right">Điểm / 10</th>
+              <th class="px-4 py-3.5 text-right">Số Ý Đúng</th>
+              <th class="px-4 py-3.5 text-right">Thời Gian</th>
+              <th class="px-4 py-3.5 text-right hidden md:table-cell">Ngày Giờ Nộp</th>
+              <th class="px-4 py-3.5 text-center">Thao Tác</th>
             </tr>
           </thead>
-          <tbody id="table-body" class="divide-y divide-slate-100">
+          <tbody id="table-body" class="divide-y divide-slate-800/60 font-medium">
             <tr>
-              <td colspan="8" class="px-4 py-8 text-center text-slate-400">Đang tải dữ liệu...</td>
+              <td colspan="8" class="px-4 py-12 text-center text-slate-500">Đang kết nối cơ sở dữ liệu...</td>
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal: Add or Edit Student Record -->
+  <div id="edit-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-title" class="text-base font-bold text-white">Chỉnh Sửa Bài Thi</h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
+      </div>
+
+      <input type="hidden" id="edit-id" />
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Họ và Tên</label>
+          <input type="text" id="modal-name" class="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="Nguyễn Văn A" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Lớp</label>
+          <input type="text" id="modal-class" class="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="12A1" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Số ý đúng (Tối đa 91)</label>
+            <input type="number" id="modal-correct" oninput="calcScoreFromCorrect()" min="0" max="91" class="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="91" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Điểm hệ 10</label>
+            <input type="number" step="0.01" id="modal-score" min="0" max="10" class="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="10.0" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Số phút (Time)</label>
+            <input type="number" id="modal-minutes" min="0" class="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Số giây</label>
+            <input type="number" id="modal-seconds" min="0" max="59" class="w-full h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500" placeholder="30" />
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 flex justify-end gap-2">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">Hủy</button>
+        <button onclick="saveModalEntry()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-md shadow-indigo-600/30">Lưu Thông Tin</button>
       </div>
     </div>
   </div>
 
   <script src="./config.js"></script>
   <script>
-    const API_URL = window.QUIZ_CONFIG?.LEADERBOARD_API_URL || "";
-    document.getElementById("api-link").href = API_URL;
-    document.getElementById("api-link").textContent = API_URL;
-
+    const ALLOWED_IP = "14.191.227.99";
+    const BACKUP_PIN = "202627";
+    const API_URL = window.QUIZ_CONFIG?.LEADERBOARD_API_URL || "https://textdb.dev/api/data/tinhoc12-hk1-2026-b95b1505695f4bf3";
     let entries = [];
+    let filteredEntries = [];
 
-    async function loadData() {
+    // Security Gate: Check IP
+    async function checkSecurity() {
+      // Check if already authenticated via PIN session
+      if (sessionStorage.getItem("admin_authenticated") === "true") {
+        unlockAdmin();
+        return;
+      }
+
+      const ipEl = document.getElementById("detected-ip");
+      const verdictEl = document.getElementById("ip-verdict");
+      const pinBox = document.getElementById("pin-login-box");
+
+      try {
+        const res = await fetch("https://api.ipify.org?format=json", { cache: "no-store" });
+        const data = await res.json();
+        const userIp = String(data.ip || "").trim();
+        ipEl.textContent = userIp;
+
+        if (userIp === ALLOWED_IP) {
+          verdictEl.innerHTML = `<span class="text-emerald-400 font-bold">✓ Xác nhận IP Admin chính xác! Đang mở...</span>`;
+          setTimeout(() => {
+            unlockAdmin();
+          }, 600);
+        } else {
+          verdictEl.innerHTML = `<span class="text-rose-400 font-bold">✗ IP này không phải của Admin (14.191.227.99).</span>`;
+          pinBox.classList.remove("hidden");
+        }
+      } catch (err) {
+        ipEl.textContent = "Không lấy được IP mạng";
+        verdictEl.innerHTML = `<span class="text-amber-400 font-bold">Không thể kiểm tra IP tự động. Vui lòng nhập mã PIN:</span>`;
+        pinBox.classList.remove("hidden");
+      }
+    }
+
+    function verifyPin() {
+      const pin = document.getElementById("admin-pin-input")?.value.trim();
+      if (pin === BACKUP_PIN) {
+        sessionStorage.setItem("admin_authenticated", "true");
+        unlockAdmin();
+        triggerConfetti();
+      } else {
+        alert("Mã PIN không đúng! Chỉ Admin mới được truy cập.");
+      }
+    }
+
+    function unlockAdmin() {
+      const gate = document.getElementById("security-gate");
+      if (gate) {
+        gate.classList.add("hidden");
+      }
+      loadData();
+    }
+
+    function triggerConfetti() {
+      if (typeof confetti === "function") {
+        confetti({
+          particleCount: 80,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+      }
+    }
+
+    async function loadData(manual = false) {
       const status = document.getElementById("status-text");
-      status.textContent = "Đang tải dữ liệu...";
+      const icon = document.getElementById("refresh-icon");
+      if (icon) icon.classList.add("animate-spin");
+      status.textContent = "Đang tải...";
+
       try {
         const res = await fetch(API_URL, { method: "GET", cache: "no-store" });
         const text = await res.text();
         let parsed = text ? JSON.parse(text) : {};
         if (typeof parsed === "string") parsed = JSON.parse(parsed);
         entries = Array.isArray(parsed.entries) ? parsed.entries : [];
-        renderTable();
-        status.textContent = "Cập nhật lúc: " + new Date().toLocaleTimeString();
+        sortEntries();
+        populateClassFilter();
+        applyFilter();
+        renderStatsAndPodium();
+        status.textContent = "Cập nhật lúc: " + new Date().toLocaleTimeString('vi-VN');
+        if (manual) triggerConfetti();
       } catch (err) {
-        status.textContent = "Lỗi tải dữ liệu: " + err.message;
+        status.textContent = "Lỗi kết nối: " + err.message;
+      } finally {
+        if (icon) icon.classList.remove("animate-spin");
       }
+    }
+
+    function sortEntries() {
+      entries.sort((a, b) => {
+        if (Number(b.correct) !== Number(a.correct)) return Number(b.correct) - Number(a.correct);
+        return Number(a.timeMs) - Number(b.timeMs);
+      });
+    }
+
+    function populateClassFilter() {
+      const select = document.getElementById("class-filter");
+      const currentVal = select.value;
+      const classes = Array.from(new Set(entries.map(e => (e.className || "").trim()).filter(Boolean)));
+      classes.sort();
+
+      select.innerHTML = `<option value="ALL">Tất cả lớp (${entries.length})</option>` +
+        classes.map(c => `<option value="${c}">Lớp ${c}</option>`).join("");
+      select.value = classes.includes(currentVal) ? currentVal : "ALL";
+    }
+
+    function handleSearch() {
+      applyFilter();
+    }
+
+    function handleFilterClass() {
+      applyFilter();
+    }
+
+    function applyFilter() {
+      const query = (document.getElementById("search-input")?.value || "").toLowerCase().trim();
+      const selClass = document.getElementById("class-filter")?.value || "ALL";
+
+      filteredEntries = entries.filter(e => {
+        const matchName = (e.name || "").toLowerCase().includes(query);
+        const matchClassSearch = (e.className || "").toLowerCase().includes(query);
+        const matchDropdown = selClass === "ALL" || (e.className || "").trim() === selClass;
+        return (matchName || matchClassSearch) && matchDropdown;
+      });
+
+      renderTable();
     }
 
     function formatTime(ms) {
@@ -105,50 +400,215 @@
       return m > 0 ? `${m}p ${s}.${t}s` : `${s}.${t}s`;
     }
 
-    function renderTable() {
-      document.getElementById("stat-count").textContent = entries.length;
-      const tbody = document.getElementById("table-body");
-      if (entries.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Chưa có dữ liệu nào.</td></tr>`;
+    function renderStatsAndPodium() {
+      const total = entries.length;
+      document.getElementById("stat-total").textContent = total;
+
+      if (total === 0) {
+        document.getElementById("stat-max-score").textContent = "0.00";
+        document.getElementById("stat-top-student").textContent = "Chưa có";
+        document.getElementById("stat-avg-score").textContent = "0.00";
+        document.getElementById("stat-best-time").textContent = "0s";
+        document.getElementById("podium-section").innerHTML = "";
         return;
       }
 
-      tbody.innerHTML = entries.map((item, idx) => `
-        <tr class="hover:bg-slate-50 transition">
-          <td class="px-4 py-3 font-semibold text-slate-500">${idx + 1}</td>
-          <td class="px-4 py-3 font-bold text-slate-900">${escapeHtml(item.name || "")}</td>
-          <td class="px-4 py-3 text-slate-600">${escapeHtml(item.className || "—")}</td>
-          <td class="px-4 py-3 text-right font-bold text-indigo-600">${Number(item.score10 || 0).toFixed(2)}</td>
-          <td class="px-4 py-3 text-right text-slate-600">${item.correct || 0}/${item.total || 91}</td>
-          <td class="px-4 py-3 text-right font-mono text-xs text-slate-700">${formatTime(item.timeMs)}</td>
-          <td class="px-4 py-3 text-right text-xs text-slate-500">${item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : "—"}</td>
-          <td class="px-4 py-3 text-center">
-            <button onclick="deleteEntry('${item.id || idx}')" class="px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition border border-rose-200">
-              Xóa
-            </button>
-          </td>
-        </tr>
-      `).join("");
+      const maxScore = Number(entries[0].score10 || 0).toFixed(2);
+      document.getElementById("stat-max-score").textContent = maxScore;
+      document.getElementById("stat-top-student").textContent = entries[0].name + (entries[0].className ? ` (${entries[0].className})` : "");
+
+      const sumScore = entries.reduce((s, e) => s + Number(e.score10 || 0), 0);
+      document.getElementById("stat-avg-score").textContent = (sumScore / total).toFixed(2);
+
+      const minTime = Math.min(...entries.map(e => Number(e.timeMs) || 9999999));
+      document.getElementById("stat-best-time").textContent = formatTime(minTime);
+
+      const top3 = entries.slice(0, 3);
+      const podiumColors = [
+        { bg: "from-amber-500/20 to-yellow-500/10", border: "border-amber-500/40", text: "text-amber-300", badge: "🥇 Quán Quân (Top 1)" },
+        { bg: "from-slate-400/20 to-slate-500/10", border: "border-slate-400/40", text: "text-slate-300", badge: "🥈 Á Quân 1 (Top 2)" },
+        { bg: "from-amber-700/20 to-orange-700/10", border: "border-amber-700/40", text: "text-amber-500", badge: "🥉 Á Quân 2 (Top 3)" }
+      ];
+
+      const podiumHtml = top3.map((e, i) => {
+        const c = podiumColors[i];
+        return `
+          <div class="bg-gradient-to-br ${c.bg} p-4 rounded-2xl border ${c.border} relative overflow-hidden">
+            <div class="text-[11px] font-extrabold tracking-wider ${c.text} uppercase">${c.badge}</div>
+            <div class="text-lg font-bold text-white mt-1 truncate">${escapeHtml(e.name)}</div>
+            <div class="text-xs text-slate-400">${e.className ? `Lớp ${escapeHtml(e.className)}` : "Học sinh tự do"}</div>
+            <div class="mt-3 flex items-center justify-between text-xs pt-2 border-t border-slate-800/80">
+              <span class="font-extrabold text-white text-sm">${Number(e.score10).toFixed(2)} điểm (${e.correct}/${e.total})</span>
+              <span class="mono text-slate-300">${formatTime(e.timeMs)}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("podium-section").innerHTML = podiumHtml;
+    }
+
+    function renderTable() {
+      document.getElementById("filtered-count").textContent = `${filteredEntries.length} học sinh`;
+      const tbody = document.getElementById("table-body");
+
+      if (filteredEntries.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-12 text-center text-slate-500">Không tìm thấy bài thi nào phù hợp.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filteredEntries.map((item, idx) => {
+        const rank = entries.indexOf(item) + 1;
+        const medal = rank === 1 ? "🥇 Top 1" : rank === 2 ? "🥈 Top 2" : rank === 3 ? "🥉 Top 3" : `#${rank}`;
+        const rankClass = rank === 1 ? "text-amber-400 font-extrabold" : rank === 2 ? "text-slate-300 font-bold" : rank === 3 ? "text-amber-600 font-bold" : "text-slate-500";
+
+        return `
+          <tr class="hover:bg-slate-900/60 transition group">
+            <td class="px-4 py-3.5 ${rankClass}">${medal}</td>
+            <td class="px-4 py-3.5">
+              <div class="font-bold text-white group-hover:text-indigo-400 transition">${escapeHtml(item.name || "")}</div>
+            </td>
+            <td class="px-4 py-3.5 text-slate-400">${escapeHtml(item.className || "—")}</td>
+            <td class="px-4 py-3.5 text-right font-extrabold text-indigo-400 text-sm">${Number(item.score10 || 0).toFixed(2)}</td>
+            <td class="px-4 py-3.5 text-right text-slate-300">${item.correct || 0}/${item.total || 91}</td>
+            <td class="px-4 py-3.5 text-right mono text-slate-300 text-xs">${formatTime(item.timeMs)}</td>
+            <td class="px-4 py-3.5 text-right text-[11px] text-slate-500 hidden md:table-cell">
+              ${item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : "—"}
+            </td>
+            <td class="px-4 py-3.5 text-center">
+              <div class="flex items-center justify-center gap-1.5">
+                <button
+                  onclick="openEditModal('${item.id}')"
+                  title="Chỉnh sửa điểm / thời gian"
+                  class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 transition"
+                >
+                  Sửa
+                </button>
+                <button
+                  onclick="deleteEntry('${item.id}')"
+                  title="Xóa bài thi này"
+                  class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition"
+                >
+                  Xóa
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openAddModal() {
+      document.getElementById("modal-title").textContent = "➕ Thêm Bài Thi Mới";
+      document.getElementById("edit-id").value = "";
+      document.getElementById("modal-name").value = "";
+      document.getElementById("modal-class").value = "";
+      document.getElementById("modal-correct").value = "91";
+      document.getElementById("modal-score").value = "10.0";
+      document.getElementById("modal-minutes").value = "2";
+      document.getElementById("modal-seconds").value = "0";
+      document.getElementById("edit-modal").classList.remove("hidden");
+      document.getElementById("edit-modal").classList.add("flex");
+    }
+
+    function openEditModal(id) {
+      const item = entries.find(e => e.id === id);
+      if (!item) return;
+
+      document.getElementById("modal-title").textContent = `✏️ Chỉnh Sửa: ${item.name}`;
+      document.getElementById("edit-id").value = item.id;
+      document.getElementById("modal-name").value = item.name || "";
+      document.getElementById("modal-class").value = item.className || "";
+      document.getElementById("modal-correct").value = item.correct || 0;
+      document.getElementById("modal-score").value = Number(item.score10 || 0).toFixed(2);
+
+      const totalSec = Math.floor((item.timeMs || 0) / 1000);
+      document.getElementById("modal-minutes").value = Math.floor(totalSec / 60);
+      document.getElementById("modal-seconds").value = totalSec % 60;
+
+      document.getElementById("edit-modal").classList.remove("hidden");
+      document.getElementById("edit-modal").classList.add("flex");
+    }
+
+    function closeModal() {
+      document.getElementById("edit-modal").classList.add("hidden");
+      document.getElementById("edit-modal").classList.remove("flex");
+    }
+
+    function calcScoreFromCorrect() {
+      const correct = Math.max(0, Math.min(91, Number(document.getElementById("modal-correct").value) || 0));
+      const score = ((correct / 91) * 10).toFixed(2);
+      document.getElementById("modal-score").value = score;
+    }
+
+    async function saveModalEntry() {
+      const id = document.getElementById("edit-id").value;
+      const name = document.getElementById("modal-name").value.trim();
+      const className = document.getElementById("modal-class").value.trim();
+      const correct = Math.max(0, Math.min(91, Number(document.getElementById("modal-correct").value) || 0));
+      const score10 = Number(document.getElementById("modal-score").value) || Number(((correct / 91) * 10).toFixed(2));
+      const minutes = Math.max(0, Number(document.getElementById("modal-minutes").value) || 0);
+      const seconds = Math.max(0, Math.min(59, Number(document.getElementById("modal-seconds").value) || 0));
+      const timeMs = (minutes * 60 + seconds) * 1000;
+
+      if (!name) {
+        alert("Vui lòng nhập tên học sinh!");
+        return;
+      }
+
+      let updated = [...entries];
+      if (id) {
+        const idx = updated.findIndex(e => e.id === id);
+        if (idx >= 0) {
+          updated[idx] = {
+            ...updated[idx],
+            name,
+            className,
+            correct,
+            score10,
+            timeMs
+          };
+        }
+      } else {
+        updated.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name,
+          className,
+          correct,
+          total: 91,
+          score10,
+          timeMs,
+          createdAt: new Date().toISOString()
+        });
+      }
+
+      closeModal();
+      await saveEntries(updated);
+      triggerConfetti();
     }
 
     async function deleteEntry(id) {
-      if (!confirm("Bạn có chắc chắn muốn xóa bài thi này không?")) return;
-      const next = entries.filter((item, idx) => (item.id ? item.id !== id : String(idx) !== id));
+      const item = entries.find(e => e.id === id);
+      const name = item ? item.name : "bài thi này";
+      if (!confirm(`Bạn có chắc chắn muốn xóa bài thi của [${name}]?`)) return;
+
+      const next = entries.filter(e => e.id !== id);
       await saveEntries(next);
     }
 
     async function clearAllData() {
-      const pass = prompt("Nhập 'XOA' để xác nhận xóa toàn bộ bảng xếp hạng:");
+      const pass = prompt("⚠️ CẢNH BÁO: Bạn sắp xóa toàn bộ danh sách BXH!\nNhập 'XOA' để tiếp tục:");
       if (pass !== "XOA") {
         if (pass !== null) alert("Mã xác nhận không đúng!");
         return;
       }
       await saveEntries([]);
+      alert("Đã reset Bảng Xếp Hạng về 0!");
     }
 
     async function saveEntries(newEntries) {
       const status = document.getElementById("status-text");
-      status.textContent = "Đang lưu thay đổi...";
+      status.textContent = "Đang lưu...";
       try {
         const res = await fetch(API_URL, {
           method: "POST",
@@ -157,19 +617,43 @@
         });
         if (!res.ok) throw new Error("HTTP " + res.status);
         entries = newEntries;
-        renderTable();
-        status.textContent = "Đã lưu thành công!";
+        sortEntries();
+        populateClassFilter();
+        applyFilter();
+        renderStatsAndPodium();
+        status.textContent = "Đã lưu thành công lúc: " + new Date().toLocaleTimeString('vi-VN');
       } catch (err) {
         alert("Lỗi khi lưu dữ liệu: " + err.message);
         loadData();
       }
     }
 
+    function exportToCSV() {
+      if (entries.length === 0) {
+        alert("Không có dữ liệu để xuất file!");
+        return;
+      }
+
+      let csv = "\uFEFFHạng,Họ và Tên,Lớp,Điểm / 10,Số Ý Đúng,Tổng Số Ý,Thời Gian (ms),Thời Gian Hiển Thị,Ngày Giờ Nộp\n";
+      entries.forEach((e, i) => {
+        csv += `"${i + 1}","${(e.name || "").replace(/"/g, '""')}","${(e.className || "").replace(/"/g, '""')}",${e.score10},${e.correct},${e.total || 91},${e.timeMs},"${formatTime(e.timeMs)}","${e.createdAt ? new Date(e.createdAt).toLocaleString('vi-VN') : ''}"\n`;
+      });
+
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `BangDiem_TinHoc12_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     function escapeHtml(str) {
       return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
-    loadData();
+    // Start Security Check
+    checkSecurity();
   </script>
 </body>
 </html>
