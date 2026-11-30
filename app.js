@@ -10,14 +10,17 @@
     LOCAL_LB: "tin12_local_leaderboard_v1"
   };
 
+  const savedPlayer = loadJSON(STORAGE_KEYS.PLAYER, { name: "", className: "" });
+
   const state = {
     view: "home", // "home" | "quiz" | "results"
     theme: localStorage.getItem(STORAGE_KEYS.THEME) || "light",
-    player: loadJSON(STORAGE_KEYS.PLAYER, { name: "", className: "" }),
+    player: savedPlayer,
+    editingProfile: !savedPlayer.name,
     mode: "full", // "full" | "lesson" | "retry"
     activeLessonId: null,
     questions: [],
-    answers: {}, // { [questionId]: "A" | { a: true, b: false, ... } }
+    answers: {},
     startedAt: null,
     elapsedMs: 0,
     timerInterval: null,
@@ -27,6 +30,9 @@
     leaderboardLoading: false,
     leaderboardSource: CONFIG.LEADERBOARD_API_URL ? "online" : "local",
     leaderboardError: "",
+    showSubmitLbModal: false,
+    showManualLbModal: false,
+    submitLbTimer: null,
     mobileNavOpen: false,
     setupModalOpen: false,
     toast: null
@@ -75,7 +81,6 @@
 
   function formatRichText(str) {
     const escaped = escapeHtml(str);
-    // Highlight HTML tags like &lt;td&gt;, &lt;/table&gt;, &lt;a href="..."&gt;
     return escaped.replace(/(&lt;\/?[a-zA-Z][^&]*?&gt;)/g, '<code class="code-pill">$1</code>');
   }
 
@@ -109,6 +114,46 @@
         render();
       }
     }, 3200);
+  }
+
+  function syncInputsToPlayer() {
+    const nameInput = document.getElementById("player-name");
+    const classInput = document.getElementById("player-class");
+    if (nameInput) state.player.name = nameInput.value.trim();
+    if (classInput) state.player.className = classInput.value.trim();
+    saveJSON(STORAGE_KEYS.PLAYER, state.player);
+  }
+
+  function saveLoginProfile() {
+    syncInputsToPlayer();
+    if (!state.player.name) {
+      showToast("Vui lòng nhập Họ và tên để lưu đăng nhập!", "error");
+      const nameInput = document.getElementById("player-name");
+      if (nameInput) nameInput.focus();
+      return;
+    }
+    state.editingProfile = false;
+    render();
+    showToast(`Đã lưu đăng nhập: ${state.player.name}`, "success");
+  }
+
+  function startEditProfile() {
+    state.editingProfile = true;
+    if (state.view !== "home") {
+      if (state.view === "quiz") {
+        if (!window.confirm("Bạn muốn thoát về trang chủ để đổi tên? Tiến độ đang làm vẫn được lưu.")) {
+          return;
+        }
+        stopTimer();
+        saveDraft();
+      }
+      state.view = "home";
+    }
+    render();
+    setTimeout(() => {
+      const nameInput = document.getElementById("player-name");
+      if (nameInput) nameInput.focus();
+    }, 50);
   }
 
   function getQuestionPoints(q) {
@@ -215,18 +260,19 @@
   }
 
   function startQuiz(mode, lessonId = null, customQuestions = null) {
-    if (mode === "full") {
-      const nameInput = document.getElementById("player-name");
-      const classInput = document.getElementById("player-class");
-      if (nameInput) state.player.name = nameInput.value.trim();
-      if (classInput) state.player.className = classInput.value.trim();
-      saveJSON(STORAGE_KEYS.PLAYER, state.player);
+    if (state.editingProfile) {
+      syncInputsToPlayer();
+    }
 
+    if (mode === "full") {
       if (!state.player.name) {
         showToast("Vui lòng nhập Họ và Tên trước khi bắt đầu Đua Top 1!", "error");
+        const nameInput = document.getElementById("player-name");
         if (nameInput) nameInput.focus();
         return;
       }
+      state.editingProfile = false;
+      saveJSON(STORAGE_KEYS.PLAYER, state.player);
     }
 
     state.mode = mode;
@@ -244,6 +290,8 @@
     state.result = null;
     state.reviewFilter = "all";
     state.mobileNavOpen = false;
+    state.showSubmitLbModal = false;
+    state.showManualLbModal = false;
     state.view = "quiz";
     saveDraft();
     startTimer();
@@ -260,6 +308,8 @@
     state.answers = draft.answers || {};
     state.elapsedMs = draft.elapsedMs || 0;
     state.result = null;
+    state.showSubmitLbModal = false;
+    state.showManualLbModal = false;
     state.view = "quiz";
     startTimer();
     render();
@@ -309,6 +359,29 @@
         el.textContent = String(idx + 1);
       });
     });
+  }
+
+  function openAutoHideLeaderboardModal() {
+    if (state.submitLbTimer) {
+      clearTimeout(state.submitLbTimer);
+      state.submitLbTimer = null;
+    }
+    state.showSubmitLbModal = true;
+    render();
+    state.submitLbTimer = setTimeout(() => {
+      state.showSubmitLbModal = false;
+      state.submitLbTimer = null;
+      render();
+    }, 2000);
+  }
+
+  function closeSubmitLbModal() {
+    if (state.submitLbTimer) {
+      clearTimeout(state.submitLbTimer);
+      state.submitLbTimer = null;
+    }
+    state.showSubmitLbModal = false;
+    render();
   }
 
   async function submitQuiz(force = false) {
@@ -361,6 +434,7 @@
 
     if (state.mode === "full") {
       await submitToLeaderboard({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         name: state.player.name,
         className: state.player.className,
         score10,
@@ -373,9 +447,29 @@
     }
 
     state.view = "results";
-    state.reviewFilter = wrongQuestions.length > 0 ? "all" : "all";
-    render();
+    state.reviewFilter = "all";
     window.scrollTo({ top: 0, behavior: "smooth" });
+    openAutoHideLeaderboardModal();
+  }
+
+  function sortEntries(entries) {
+    return [...entries].sort((a, b) => {
+      if (Number(b.correct) !== Number(a.correct)) return Number(b.correct) - Number(a.correct);
+      return Number(a.timeMs) - Number(b.timeMs);
+    });
+  }
+
+  async function parseTextDbEntries(res) {
+    const text = await res.text();
+    if (!text || !text.trim()) return [];
+    let parsed = JSON.parse(text);
+    if (typeof parsed === "string") {
+      parsed = JSON.parse(parsed);
+    }
+    if (parsed && Array.isArray(parsed.entries)) {
+      return parsed.entries;
+    }
+    return [];
   }
 
   async function fetchLeaderboard() {
@@ -384,9 +478,10 @@
     render();
 
     const apiUrl = (CONFIG.LEADERBOARD_API_URL || "").trim();
+    const provider = CONFIG.LEADERBOARD_PROVIDER || "apps-script";
+
     if (!apiUrl) {
-      const local = loadJSON(STORAGE_KEYS.LOCAL_LB, []);
-      local.sort((a, b) => (b.correct !== a.correct ? b.correct - a.correct : a.timeMs - b.timeMs));
+      const local = sortEntries(loadJSON(STORAGE_KEYS.LOCAL_LB, []));
       state.leaderboard = local;
       state.leaderboardSource = "local";
       state.leaderboardLoading = false;
@@ -395,19 +490,25 @@
     }
 
     try {
-      const res = await fetch(apiUrl, { method: "GET" });
-      const data = await res.json();
-      if (data && data.ok && Array.isArray(data.entries)) {
-        state.leaderboard = data.entries;
+      const res = await fetch(apiUrl, { method: "GET", cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      if (provider === "textdb") {
+        const entries = await parseTextDbEntries(res);
+        state.leaderboard = sortEntries(entries);
         state.leaderboardSource = "online";
       } else {
-        throw new Error(data?.error || "Không đọc được dữ liệu BXH");
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.entries)) {
+          state.leaderboard = sortEntries(data.entries);
+          state.leaderboardSource = "online";
+        } else {
+          throw new Error(data?.error || "Không đọc được dữ liệu BXH");
+        }
       }
-    } catch (err) {
+    } catch {
       state.leaderboardError = "Không thể kết nối BXH Online, đang hiển thị BXH trên máy.";
-      const local = loadJSON(STORAGE_KEYS.LOCAL_LB, []);
-      local.sort((a, b) => (b.correct !== a.correct ? b.correct - a.correct : a.timeMs - b.timeMs));
-      state.leaderboard = local;
+      state.leaderboard = sortEntries(loadJSON(STORAGE_KEYS.LOCAL_LB, []));
       state.leaderboardSource = "local";
     } finally {
       state.leaderboardLoading = false;
@@ -416,30 +517,62 @@
   }
 
   async function submitToLeaderboard(entry) {
-    // Always save to local leaderboard too
     const local = loadJSON(STORAGE_KEYS.LOCAL_LB, []);
     local.push(entry);
-    local.sort((a, b) => (b.correct !== a.correct ? b.correct - a.correct : a.timeMs - b.timeMs));
-    saveJSON(STORAGE_KEYS.LOCAL_LB, local.slice(0, 100));
+    const sortedLocal = sortEntries(local).slice(0, 100);
+    saveJSON(STORAGE_KEYS.LOCAL_LB, sortedLocal);
 
     const apiUrl = (CONFIG.LEADERBOARD_API_URL || "").trim();
+    const provider = CONFIG.LEADERBOARD_PROVIDER || "apps-script";
+
     if (!apiUrl) {
-      state.leaderboard = local;
+      state.leaderboard = sortedLocal;
       state.leaderboardSource = "local";
       updatePlayerRank(entry);
       return;
     }
 
     try {
-      await fetch(apiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(entry)
-      });
-      await fetchLeaderboard();
-      updatePlayerRank(entry);
+      if (provider === "textdb") {
+        let currentEntries = [];
+        try {
+          const getRes = await fetch(apiUrl, { method: "GET", cache: "no-store" });
+          if (getRes.ok) {
+            currentEntries = await parseTextDbEntries(getRes);
+          }
+        } catch {
+          currentEntries = [];
+        }
+
+        const mergedMap = new Map();
+        currentEntries.forEach((item) => {
+          const key = item.id || `${item.name}-${item.correct}-${item.timeMs}-${item.createdAt}`;
+          mergedMap.set(key, item);
+        });
+        mergedMap.set(entry.id, entry);
+
+        const nextEntries = sortEntries(Array.from(mergedMap.values())).slice(0, 100);
+        const postRes = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({ entries: nextEntries })
+        });
+        if (!postRes.ok) throw new Error(`HTTP ${postRes.status}`);
+
+        state.leaderboard = nextEntries;
+        state.leaderboardSource = "online";
+        updatePlayerRank(entry);
+      } else {
+        await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(entry)
+        });
+        await fetchLeaderboard();
+        updatePlayerRank(entry);
+      }
     } catch {
-      state.leaderboard = local;
+      state.leaderboard = sortedLocal;
       state.leaderboardSource = "local";
       state.leaderboardError = "Lỗi gửi điểm lên Online, đã lưu vào BXH trên máy.";
       updatePlayerRank(entry);
@@ -450,9 +583,10 @@
     if (!state.result || !Array.isArray(state.leaderboard)) return;
     const idx = state.leaderboard.findIndex(
       (e) =>
-        e.name === entry.name &&
-        Number(e.correct) === Number(entry.correct) &&
-        Number(e.timeMs) === Number(entry.timeMs)
+        (e.id && entry.id && e.id === entry.id) ||
+        (e.name === entry.name &&
+          Number(e.correct) === Number(entry.correct) &&
+          Number(e.timeMs) === Number(entry.timeMs))
     );
     if (idx >= 0) {
       state.result.rank = idx + 1;
@@ -474,6 +608,7 @@
 
   function renderHeader() {
     const isDark = state.theme === "dark";
+    const hasName = Boolean(state.player.name);
     return `
       <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md">
         <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
@@ -489,6 +624,16 @@
 
           <div class="flex items-center gap-2">
             ${
+              hasName && state.view !== "quiz"
+                ? `
+                <button onclick="window.__app.startEditProfile()" title="Bấm để đổi tên đăng nhập" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-indigo-400 transition-colors">
+                  <span>👤 ${escapeHtml(state.player.name)}${state.player.className ? ` (${escapeHtml(state.player.className)})` : ""}</span>
+                  <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Đổi tên</span>
+                </button>
+              `
+                : ""
+            }
+            ${
               state.view === "quiz"
                 ? `
                 <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-sm font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">
@@ -499,9 +644,15 @@
                   Nộp bài
                 </button>
               `
+                : state.leaderboardSource === "online"
+                ? `
+                <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  🟢 BXH Online
+                </span>
+              `
                 : `
                 <button onclick="window.__app.openSetupModal(true)" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors">
-                  <span>${state.leaderboardSource === "online" ? "🟢 BXH Online" : "⚙️ Bật BXH Online"}</span>
+                  <span>⚙️ Bật BXH Online</span>
                 </button>
               `
             }
@@ -514,41 +665,47 @@
     `;
   }
 
-  function renderLeaderboardTable(limit = 15) {
+  function renderLeaderboardTable(limit = 15, compact = false) {
     const entries = state.leaderboard.slice(0, limit);
     const isOnline = state.leaderboardSource === "online";
 
     return `
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-        <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">🏆 Bảng Xếp Hạng Đua Top 1</h2>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                isOnline
-                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                  : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-              }">
-                ${isOnline ? "Online chung" : "Lưu trên máy"}
-              </span>
+        ${
+          compact
+            ? ""
+            : `
+            <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">🏆 Bảng Xếp Hạng Đua Top 1</h2>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                    isOnline
+                      ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                      : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                  }">
+                    ${isOnline ? "Online chung" : "Lưu trên máy"}
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Xếp theo điểm cao nhất → nếu bằng điểm, ai nhanh hơn xếp trên.
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                ${
+                  !isOnline
+                    ? `<button onclick="window.__app.openSetupModal(true)" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300 transition-colors">
+                        Bật Online
+                      </button>`
+                    : ""
+                }
+                <button onclick="window.__app.fetchLeaderboard()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  ${state.leaderboardLoading ? "Đang tải..." : "↻ Làm mới"}
+                </button>
+              </div>
             </div>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Xếp theo điểm cao nhất → nếu bằng điểm, ai nhanh hơn xếp trên.
-            </p>
-          </div>
-          <div class="flex items-center gap-2">
-            ${
-              !isOnline
-                ? `<button onclick="window.__app.openSetupModal(true)" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300 transition-colors">
-                    Bật Online
-                  </button>`
-                : ""
-            }
-            <button onclick="window.__app.fetchLeaderboard()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
-              ${state.leaderboardLoading ? "Đang tải..." : "↻ Làm mới"}
-            </button>
-          </div>
-        </div>
+          `
+        }
 
         ${
           state.leaderboardError
@@ -609,6 +766,68 @@
     `;
   }
 
+  function renderProfileBlock() {
+    if (state.player.name && !state.editingProfile) {
+      return `
+        <div class="p-4 rounded-xl border border-indigo-200 dark:border-indigo-900/70 bg-indigo-50/60 dark:bg-indigo-950/30 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+              ${escapeHtml(state.player.name.charAt(0).toUpperCase())}
+            </div>
+            <div>
+              <div class="text-xs text-indigo-700 dark:text-indigo-300 font-medium">Đã lưu đăng nhập</div>
+              <div class="text-sm font-bold text-slate-900 dark:text-slate-100">
+                ${escapeHtml(state.player.name)}
+                ${state.player.className ? `<span class="text-xs font-normal text-slate-500 dark:text-slate-400">• Lớp ${escapeHtml(state.player.className)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <button type="button" onclick="window.__app.startEditProfile()" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-400 transition-colors">
+            Đổi tên
+          </button>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="space-y-3 pt-1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="player-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Họ và tên <span class="text-rose-500">*</span>
+            </label>
+            <input
+              id="player-name"
+              type="text"
+              value="${escapeHtml(state.player.name)}"
+              oninput="window.__app.syncInputsToPlayer()"
+              placeholder="Ví dụ: Nguyễn Minh Anh"
+              class="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+          <div>
+            <label for="player-class" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Lớp (tùy chọn)
+            </label>
+            <input
+              id="player-class"
+              type="text"
+              value="${escapeHtml(state.player.className)}"
+              oninput="window.__app.syncInputsToPlayer()"
+              placeholder="Ví dụ: 12A1"
+              class="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button type="button" onclick="window.__app.saveLoginProfile()" class="px-3.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 transition-colors">
+            💾 Lưu tên đăng nhập
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderHome() {
     const draft = restoreDraftIfAny();
     const totalMcq = ALL_QUESTIONS.filter((q) => q.type === "mcq").length;
@@ -635,7 +854,6 @@
         }
 
         <div class="grid lg:grid-cols-12 gap-6 items-start">
-          <!-- Left: Hero + Start Full Race -->
           <div class="lg:col-span-7 space-y-6">
             <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-sm space-y-5">
               <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
@@ -648,36 +866,11 @@
                   Ôn tập & Đua Top 1 Tin học 12
                 </h1>
                 <p class="text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">
-                  Tổng hợp đầy đủ <strong>${totalMcq} câu trắc nghiệm</strong> và <strong>${totalTf} câu Đúng/Sai (${totalPts} ý)</strong> từ Bài 9 đến Bài 14. Nộp bài có chấm điểm, giải thích chi tiết và lọc riêng câu sai để học lại cực nhanh.
+                  Tổng hợp đầy đủ <strong>${totalMcq} câu trắc nghiệm</strong> và <strong>${totalTf} câu Đúng/Sai (${totalPts} ý)</strong> từ Bài 9 đến Bài 14. Nộp bài hiện nhanh BXH 2 giây rồi tự ẩn để xem đáp án đúng/sai cực dễ học.
                 </p>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label for="player-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Họ và tên <span class="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="player-name"
-                    type="text"
-                    value="${escapeHtml(state.player.name)}"
-                    placeholder="Ví dụ: Nguyễn Minh Anh"
-                    class="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label for="player-class" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Lớp (tùy chọn)
-                  </label>
-                  <input
-                    id="player-class"
-                    type="text"
-                    value="${escapeHtml(state.player.className)}"
-                    placeholder="Ví dụ: 12A1"
-                    class="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              </div>
+              ${renderProfileBlock()}
 
               <button
                 onclick="window.__app.startQuiz('full')"
@@ -688,13 +881,10 @@
               </button>
             </div>
 
-            <!-- Practice by Lesson -->
             <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-4">
-              <div class="flex items-center justify-between">
-                <div>
-                  <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">📖 Ôn tập theo từng bài</h2>
-                  <p class="text-xs text-slate-500 dark:text-slate-400">Học nhẹ từng phần, vẫn bấm giờ & xem đáp án chi tiết (không ghi đè BXH tổng).</p>
-                </div>
+              <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">📖 Ôn tập theo từng bài</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Học nhẹ từng phần, vẫn bấm giờ & xem đáp án chi tiết (không ghi đè BXH tổng).</p>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 ${LESSONS.map((l) => {
@@ -722,7 +912,6 @@
             </div>
           </div>
 
-          <!-- Right: Leaderboard -->
           <div class="lg:col-span-5">
             ${renderLeaderboardTable(10)}
           </div>
@@ -769,7 +958,6 @@
         </div>
 
         <div class="grid lg:grid-cols-12 gap-6 items-start">
-          <!-- Questions list -->
           <div class="lg:col-span-8 space-y-5">
             ${state.questions
               .map((q, idx) => {
@@ -884,7 +1072,6 @@
             </div>
           </div>
 
-          <!-- Desktop Sticky Question Navigator -->
           <aside class="hidden lg:block lg:col-span-4 sticky top-20">
             <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm space-y-4">
               <div class="flex items-center justify-between">
@@ -925,7 +1112,6 @@
           </aside>
         </div>
 
-        <!-- Mobile Navigator Button -->
         <button
           onclick="window.__app.toggleMobileNav()"
           class="lg:hidden fixed bottom-4 right-4 z-30 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-indigo-600 text-white text-xs font-bold shadow-lg flex items-center gap-2"
@@ -991,7 +1177,6 @@
 
     return `
       <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6">
-        <!-- Summary Card -->
         <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div class="space-y-2">
@@ -1008,6 +1193,9 @@
             </div>
 
             <div class="flex flex-wrap gap-2.5">
+              <button onclick="window.__app.openManualLbModal(true)" class="px-4 py-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-sm font-semibold hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors">
+                🏆 Xem Bảng Xếp Hạng
+              </button>
               <button onclick="window.__app.copyAchievement()" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
                 📋 Copy thành tích
               </button>
@@ -1051,9 +1239,6 @@
           }
         </div>
 
-        ${state.mode === "full" ? renderLeaderboardTable(20) : ""}
-
-        <!-- Review Section -->
         <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">📝 Chi tiết Đúng / Sai để học lại</h2>
@@ -1195,23 +1380,63 @@
     `;
   }
 
+  function renderLeaderboardModal() {
+    const isAuto = state.showSubmitLbModal;
+    const isManual = state.showManualLbModal;
+    if (!isAuto && !isManual) return "";
+
+    const r = state.result;
+    const closeFn = isAuto ? "window.__app.closeSubmitLbModal()" : "window.__app.openManualLbModal(false)";
+
+    return `
+      <div class="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" onclick="${closeFn}">
+        <div class="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col" onclick="event.stopPropagation()">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100">
+                🏆 Bảng Xếp Hạng Top 1
+              </h3>
+              ${
+                r
+                  ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Kết quả của bạn: <strong class="text-indigo-600 dark:text-indigo-400">${r.score10}/10</strong> (${r.correct}/${r.total} ý) • <strong class="font-mono">${formatTimeCompact(r.timeMs)}</strong>${r.rank ? ` • <strong>Hạng #${r.rank}</strong>` : ""}
+                    </p>`
+                  : ""
+              }
+            </div>
+            <button onclick="${closeFn}" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700">
+              Đóng
+            </button>
+          </div>
+
+          ${
+            isAuto
+              ? `<div class="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded-lg px-3 py-2 flex items-center justify-between">
+                  <span>⏳ Tự động ẩn sau 2 giây để bạn xem đáp án đúng/sai...</span>
+                </div>`
+              : ""
+          }
+
+          <div class="overflow-y-auto flex-1">
+            ${renderLeaderboardTable(15, true)}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderSetupModal() {
     if (!state.setupModalOpen) return "";
     return `
       <div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="window.__app.openSetupModal(false)">
         <div class="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xl space-y-4" onclick="event.stopPropagation()">
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">⚙️ Bật Bảng Xếp Hạng Online chung (Google Sheets)</h3>
+            <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">⚙️ Bật Bảng Xếp Hạng Online chung</h3>
             <button onclick="window.__app.openSetupModal(false)" class="text-xs px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800">Đóng</button>
           </div>
           <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Hiện tại bạn chỉ cần 3 bước (khoảng 1 phút) để cả lớp cùng đua Top 1 trên một BXH chung miễn phí bằng Google Sheets:
+            Bạn có thể dùng file <code class="code-pill">google-apps-script.gs</code> để kết nối Google Sheets riêng nếu cần.
           </p>
-          <ol class="text-xs text-slate-700 dark:text-slate-300 space-y-2 list-decimal pl-4 leading-relaxed">
-            <li>Mở <strong>Google Sheets</strong> tạo 1 trang tính mới → chọn <strong>Tiện ích mở rộng</strong> → <strong>Apps Script</strong>.</li>
-            <li>Dán toàn bộ code trong file <code class="code-pill">google-apps-script.gs</code> trên repo GitHub của bạn vào và bấm Lưu.</li>
-            <li>Chọn <strong>Triển khai (Deploy)</strong> → <strong>Triển khai mới</strong> → loại <strong>Ứng dụng web</strong>, quyền truy cập <strong>Bất kỳ ai (Anyone)</strong> → copy URL dán vào <code class="code-pill">LEADERBOARD_API_URL</code> trong file <code class="code-pill">config.js</code>.</li>
-          </ol>
           <div class="pt-2 flex justify-end">
             <button onclick="window.__app.openSetupModal(false)" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">Đã hiểu</button>
           </div>
@@ -1242,14 +1467,17 @@
     if (state.view === "home") content += renderHome();
     else if (state.view === "quiz") content += renderQuiz();
     else if (state.view === "results") content += renderResults();
+    content += renderLeaderboardModal();
     content += renderSetupModal();
     content += renderToast();
     appEl.innerHTML = content;
   }
 
-  // Expose public handlers
   window.__app = {
     toggleTheme,
+    syncInputsToPlayer,
+    saveLoginProfile,
+    startEditProfile,
     startQuiz,
     resumeDraft,
     clearDraftAndRefresh: () => {
@@ -1261,6 +1489,11 @@
     refreshQuestionCard: () => render(),
     submitQuiz,
     fetchLeaderboard,
+    closeSubmitLbModal,
+    openManualLbModal: (open) => {
+      state.showManualLbModal = open;
+      render();
+    },
     copyAchievement,
     retryWrongQuestions: () => {
       if (!state.result || state.result.wrongQuestions.length === 0) return;
@@ -1291,12 +1524,13 @@
         window.__app.confirmExitQuiz();
         return;
       }
+      state.showSubmitLbModal = false;
+      state.showManualLbModal = false;
       state.view = "home";
       render();
     }
   };
 
-  // Init
   applyTheme();
   render();
   fetchLeaderboard();
