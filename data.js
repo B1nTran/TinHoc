@@ -71,7 +71,7 @@ window.QUIZ_DATA = [
       D: "rowsize."
     },
     answer: "B",
-    explanation: "Gộp ô trên cột (theo chiều dọc, gộp nhiều hàng trên cùng một cột) dùng rowspan. Gộp ô trên hàng (theo chiều ngang, nhiều cột) dùng colspan."
+    explanation: "Thuộc tính colspan (dùng trong thẻ <td> hoặc <th>) quy định số cột liền kề mà một ô sẽ trải rộng sang."
   },
   {
     id: "b9-q5",
