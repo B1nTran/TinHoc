@@ -70,7 +70,7 @@ window.QUIZ_DATA = [
       C: "colframe.",
       D: "rowsize."
     },
-    answer: "A",
+    answer: "B",
     explanation: "Gộp ô trên cột (theo chiều dọc, gộp nhiều hàng trên cùng một cột) dùng rowspan. Gộp ô trên hàng (theo chiều ngang, nhiều cột) dùng colspan."
   },
   {
