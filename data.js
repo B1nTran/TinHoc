@@ -1099,7 +1099,7 @@ window.QUIZ_DATA = [
       { key: "a", text: "Thuộc tính font-family dùng để chọn phông chữ cho văn bản.", answer: true },
       { key: "b", text: "Các phông chữ trong thuộc tính font-family phải được đặt trong dấu nháy kép hoặc nháy đơn, kể cả khi không có dấu cách.", answer: false },
       { key: "c", text: "Thuộc tính font-size có thể thiết lập cỡ chữ bằng đơn vị tương đối hoặc tuyệt đối.", answer: true },
-      { key: "d", text: "Các giá trị của font-style có hai lựa chọn là normal và italics.", answer: false }
+      { key: "d", text: "Các giá trị của font-style có hai lựa chọn là normal và italics.", answer: true }
     ],
     explanation: "a) Đúng. b) Sai, chỉ cần đặt trong dấu nháy khi tên phông chữ có dấu cách (vd \"Times New Roman\"). c) Đúng (px, pt, cm... hoặc em, rem, %...). d) Sai, giá trị chuẩn gồm normal, italic (không có s) và oblique."
   },
